@@ -63,6 +63,29 @@ router.get("/", async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+/* =========================
+   UPDATE PRODUCTION
+========================= */
+router.put("/:id", async (req, res) => {
+  try {
+    const { material, usedQty, outputQty } = req.body;
+
+    const updated = await Production.findByIdAndUpdate(
+      req.params.id,
+      {
+        material,
+        usedQty,
+        outputQty
+      },
+      { new: true }
+    );
+
+    res.json(updated);
+
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
 /* =========================
    DELETE PRODUCTION (FULL SAFE)

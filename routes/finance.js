@@ -4,60 +4,90 @@ const router = express.Router();
 const Invoice = require("../models/Invoice");
 const Production = require("../models/Production");
 
+// 📊 FINANCE API (WITH FILTER SUPPORT)
 router.get("/", async (req, res) => {
+
   try {
-    const { date, month } = req.query;
 
-    const invoices = await Invoice.find();
-    const productions = await Production.find();
+    const { filter, date } = req.query;
 
-    let filteredInvoices = invoices;
-    let filteredProductions = productions;
+    let start, end;
 
-    // 📅 DAY FILTER
-    if (date) {
-      filteredInvoices = filteredInvoices.filter(i =>
-        new Date(i.date).toISOString().split("T")[0] === date
-      );
+    const refDate = date ? new Date(date) : new Date();
 
-      filteredProductions = filteredProductions.filter(p =>
-        new Date(p.date).toISOString().split("T")[0] === date
-      );
+    // 📅 DAY FILTER LOGIC
+    if (filter === "day") {
+
+      start = new Date(refDate);
+      start.setHours(0, 0, 0, 0);
+
+      end = new Date(refDate);
+      end.setHours(23, 59, 59, 999);
     }
 
-    // 📆 MONTH FILTER
-    if (month) {
-      filteredInvoices = filteredInvoices.filter(i =>
-        new Date(i.date).getMonth() + 1 == month
-      );
+    // 📅 MONTH FILTER LOGIC
+    else if (filter === "month") {
 
-      filteredProductions = filteredProductions.filter(p =>
-        new Date(p.date).getMonth() + 1 == month
-      );
+      const year = refDate.getFullYear();
+      const month = refDate.getMonth();
+
+      start = new Date(year, month, 1);
+      end = new Date(year, month + 1, 0, 23, 59, 59, 999);
     }
 
-    const income = filteredInvoices.reduce(
-      (sum, i) => sum + (i.total || 0),
-      0
-    );
+    // 📦 FETCH INVOICES (FILTER APPLIED)
+    const invoices = await Invoice.find({
+      date: { $gte: start, $lte: end }
+    }).sort({ date: -1 });
 
-    const expense = filteredProductions.reduce(
-      (sum, p) => sum + (p.cost || 0),
-      0
-    );
+    // 🏭 FETCH PRODUCTIONS (FILTER APPLIED)
+    const productions = await Production.find({
+      date: { $gte: start, $lte: end }
+    }).sort({ date: -1 });
 
+    console.log("INVOICES COUNT:", invoices.length);
+    console.log("PRODUCTIONS COUNT:", productions.length);
+
+    // 💰 INCOME
+    const income = invoices.reduce((sum, inv) => {
+      return sum + Number(inv.total || 0);
+    }, 0);
+
+    // 💸 EXPENSE
+    const expense = productions.reduce((sum, p) => {
+      return sum + Number(p.cost || p.totalCost || 0);
+    }, 0);
+
+    // 📈 PROFIT
     const profit = income - expense;
 
+    console.log("INCOME:", income);
+    console.log("EXPENSE:", expense);
+    console.log("PROFIT:", profit);
+
+    // ✅ RESPONSE
     res.json({
       income,
       expense,
       profit,
-      totalInvoices: filteredInvoices.length,
-      totalProductions: filteredProductions.length
+
+      totalInvoices: invoices.length,
+      totalProductions: productions.length,
+
+      invoices,
+      productions
     });
 
   } catch (err) {
-    res.status(500).json({ message: err.message });
+
+    console.log("FINANCE ERROR:", err);
+
+    res.status(500).json({
+      message: "Server Error"
+    });
+
   }
+
 });
+
 module.exports = router;
